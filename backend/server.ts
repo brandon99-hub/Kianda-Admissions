@@ -21,17 +21,17 @@ import { initiateSTKPush } from './utils/mpesa';
 import { pushCandidateToProxy } from './utils/businessCentral';
 import { generateApplicationPDFBuffer } from './utils/pdfGenerator';
 
+import sanitizeHtml from 'sanitize-html';
 import {
-  getSuccessEmail,
-  getAssessmentInvitationEmail,
-  getAssessmentPassEmail,
-  getInterviewInviteEmail,
-  getAdmissionOfferEmail,
-  getWaitlistEmail,
-  getRejectionEmail,
-  getInterviewRejectionEmail,
-  getAssessmentScheduleEmail,
-  getApplicationPdfEmail
+  renderEmail,
+  formatLongDate,
+  getTemplateDefinition,
+  findUnknownPlaceholders,
+  EMAIL_TEMPLATE_DEFINITIONS,
+  SAMPLE_VARS,
+  VARIABLE_LABELS,
+  type EmailTemplateKey,
+  type EmailVars,
 } from '../src/utils/emailTemplates';
 
 dotenv.config();
@@ -44,6 +44,22 @@ db.execute(sql`
   console.log('[DB] Assessment email tracking columns verified.');
 }).catch(err => {
   console.error('[DB] Failed to verify assessment email tracking columns:', err);
+});
+
+// Ensure admin-editable email templates table exists
+db.execute(sql`
+  CREATE TABLE IF NOT EXISTS email_templates (
+    id SERIAL PRIMARY KEY,
+    key VARCHAR(64) NOT NULL UNIQUE,
+    subject TEXT NOT NULL DEFAULT '',
+    body_html TEXT NOT NULL,
+    updated_at TIMESTAMP DEFAULT NOW(),
+    updated_by VARCHAR(255)
+  );
+`).then(() => {
+  console.log('[DB] Email templates table verified.');
+}).catch(err => {
+  console.error('[DB] Failed to verify email templates table:', err);
 });
 
 const app = express();
@@ -254,6 +270,57 @@ const transporter = nodemailer.createTransport({
   },
 });
 
+// ── Email templates (admin-editable, with built-in defaults) ─────────────────
+type SendableTemplateKey = Exclude<EmailTemplateKey, 'footer'>;
+type TemplateOverrideRow = { subject: string; bodyHtml: string; updatedAt: Date | null; updatedBy: string | null };
+
+let templateOverrideCache: Map<string, TemplateOverrideRow> | null = null;
+
+const loadTemplateOverrides = async () => {
+  if (templateOverrideCache) return templateOverrideCache;
+  const rows = await db.select().from(schema.emailTemplates);
+  templateOverrideCache = new Map(rows.map(r => [r.key, { subject: r.subject, bodyHtml: r.bodyHtml, updatedAt: r.updatedAt, updatedBy: r.updatedBy }]));
+  return templateOverrideCache;
+};
+
+/** Builds an email using the admin's saved version if any; never throws for DB problems. */
+const buildEmail = async (key: SendableTemplateKey, vars: EmailVars) => {
+  let overrides: Map<string, TemplateOverrideRow> | null = null;
+  try {
+    overrides = await loadTemplateOverrides();
+  } catch (err) {
+    console.error('[EMAIL TEMPLATES] Could not load overrides, using defaults:', err);
+  }
+  try {
+    return renderEmail(key, vars, overrides?.get(key), overrides?.get('footer')?.bodyHtml);
+  } catch (err) {
+    console.error(`[EMAIL TEMPLATES] Failed to render override for ${key}, using default:`, err);
+    return renderEmail(key, vars);
+  }
+};
+
+const logoAttachment = () => ({
+  filename: 'kianda-school-logo-removebg-preview.png',
+  path: path.resolve(__dirname, '../public/kianda-school-logo-removebg-preview.png'),
+  cid: 'kiandalogo',
+});
+
+const EMAIL_HTML_SANITIZE: sanitizeHtml.IOptions = {
+  allowedTags: ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'a', 'ul', 'ol', 'li', 'h2', 'h3', 'h4', 'div', 'span', 'blockquote', 'hr'],
+  allowedAttributes: { a: ['href', 'target', 'rel'], div: ['class'] },
+  allowedClasses: { div: ['info-card'] },
+  allowedSchemes: ['http', 'https', 'mailto', 'tel'],
+};
+
+const successEmailVars = (candidateName: string, grade: string, academicYear: number, gradeDetails?: { assessmentDate?: Date | null; location?: string | null } | null): EmailVars => ({
+  candidateName,
+  grade,
+  gradeUpper: (grade || '').toUpperCase(),
+  academicYear,
+  assessmentDate: formatLongDate(gradeDetails?.assessmentDate, true),
+  venue: gradeDetails?.location || 'Main Campus',
+});
+
 // Health Check
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' });
@@ -420,7 +487,7 @@ app.post('/api/applications', async (req, res) => {
 
     if (!checkoutRequestId) {
       // Prepare Email
-      const emailContent = getSuccessEmail(candidate.fullName, candidate.grade, gradeDetails?.academicYear || new Date().getFullYear(), gradeDetails?.assessmentDate?.toISOString(), gradeDetails?.location);
+      const emailContent = await buildEmail('application_received', successEmailVars(candidate.fullName, candidate.grade, gradeDetails?.academicYear || new Date().getFullYear(), gradeDetails));
       const parentEmails = [parent.fatherEmail, parent.motherEmail].filter(Boolean).join(', ');
 
       // Generate PDF for attachment
@@ -548,7 +615,7 @@ app.post('/api/mpesa/callback', async (req, res) => {
               where: eq(schema.gradeManagement.gradeName, appRecord.candidate.grade)
             });
 
-            const emailContent = getSuccessEmail(appRecord.candidate.fullName, appRecord.candidate.grade, appRecord.academicYear || new Date().getFullYear(), gradeDetails?.assessmentDate?.toISOString(), gradeDetails?.location);
+            const emailContent = await buildEmail('application_received', successEmailVars(appRecord.candidate.fullName, appRecord.candidate.grade, appRecord.academicYear || new Date().getFullYear(), gradeDetails));
             const parentEmails = [appRecord.parentDetails.fatherEmail, appRecord.parentDetails.motherEmail].filter(Boolean).join(', ');
 
             let pdfBuffer: Buffer | null = null;
@@ -663,7 +730,7 @@ app.post('/api/applications/:id/submit-mpesa-code', async (req, res) => {
         where: eq(schema.gradeManagement.gradeName, appRecord.candidate.grade)
       });
 
-      const emailContent = getSuccessEmail(appRecord.candidate.fullName, appRecord.candidate.grade, appRecord.academicYear || new Date().getFullYear(), gradeDetails?.assessmentDate?.toISOString(), gradeDetails?.location);
+      const emailContent = await buildEmail('application_received', successEmailVars(appRecord.candidate.fullName, appRecord.candidate.grade, appRecord.academicYear || new Date().getFullYear(), gradeDetails));
       const parentEmails = [appRecord.parentDetails.fatherEmail, appRecord.parentDetails.motherEmail].filter(Boolean).join(', ');
 
       let pdfBuffer: Buffer | null = null;
@@ -968,7 +1035,7 @@ app.post('/api/admin/applications/bulk-send-pdf', authenticateAdmin, async (req,
         continue;
       }
 
-      const emailContent = getApplicationPdfEmail(appRecord.candidate.fullName);
+      const emailContent = await buildEmail('application_pdf', { candidateName: appRecord.candidate.fullName });
 
       const attachments: any[] = [
         { filename: 'kianda-school-logo-removebg-preview.png', path: path.resolve(__dirname, '../public/kianda-school-logo-removebg-preview.png'), cid: 'kiandalogo' }
@@ -1110,16 +1177,8 @@ app.post('/api/admin/applications/status', authenticateAdmin, async (req, res) =
 
       let emailContent;
 
-      if (status === 'assessment_scheduled') {
-        const gradeDetails = await db.query.gradeManagement.findFirst({
-          where: eq(schema.gradeManagement.gradeName, appData.candidate.grade)
-        });
-        const assessmentDate = gradeDetails?.assessmentDate
-          ? new Date(gradeDetails.assessmentDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
-          : 'To be communicated';
-        emailContent = getAssessmentInvitationEmail(appData.candidate.fullName, assessmentDate);
-      } else if (status === 'rejected') {
-        emailContent = getRejectionEmail(appData.candidate.fullName, appData.academicYear || new Date().getFullYear());
+      if (status === 'rejected') {
+        emailContent = await buildEmail('rejection', { candidateName: appData.candidate.fullName, academicYear: appData.academicYear || new Date().getFullYear() });
       } else if (status === 'accepted') {
         const grade = await db.query.gradeManagement.findFirst({
           where: eq(schema.gradeManagement.gradeName, appData.candidate.grade)
@@ -1131,7 +1190,7 @@ app.post('/api/admin/applications/status', authenticateAdmin, async (req, res) =
             deadlineStr = new Date(grade.paymentDeadlineDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
           }
 
-          emailContent = getAdmissionOfferEmail(appData.candidate.fullName, appData.candidate.grade, appData.academicYear || new Date().getFullYear(), deadlineStr);
+          emailContent = await buildEmail('admission_offer', { candidateName: appData.candidate.fullName, grade: appData.candidate.grade, academicYear: appData.academicYear || new Date().getFullYear(), deadlineDate: deadlineStr });
           // 1. Double check status matches
           await db.update(schema.applications)
             .set({ status: 'accepted' })
@@ -1163,15 +1222,15 @@ app.post('/api/admin/applications/status', authenticateAdmin, async (req, res) =
         } else {
           // No slots left, force waitlist
           status = 'waitlisted';
-          emailContent = getWaitlistEmail(appData.candidate.fullName);
+          emailContent = await buildEmail('waitlist', { candidateName: appData.candidate.fullName });
           await db.update(schema.applications)
             .set({ status: 'waitlisted' })
             .where(eq(schema.applications.id, applicationId));
         }
       }
 
-      // Dispatch emails for status changes (accepted, rejected, waitlisted, assessment_scheduled)
-      if (emailContent && ['accepted', 'rejected', 'waitlisted', 'assessment_scheduled'].includes(status)) {
+      // Dispatch emails for status changes (accepted, rejected, waitlisted)
+      if (emailContent && ['accepted', 'rejected', 'waitlisted'].includes(status)) {
         if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
           try {
             await transporter.sendMail({
@@ -1409,7 +1468,7 @@ app.post('/api/admin/grades', authenticateAdmin, async (req, res) => {
         for (const appOfGrade of targetedApps) {
           const recipient = [appOfGrade.parentDetails.fatherEmail, appOfGrade.parentDetails.motherEmail].filter(Boolean).join(', ');
           if (recipient) {
-            const email = getAssessmentScheduleEmail(appOfGrade.candidate.fullName, dateStr, location || 'Main Campus');
+            const email = await buildEmail('assessment_schedule', { candidateName: appOfGrade.candidate.fullName, assessmentDate: dateStr, venue: location || 'Main Campus' });
             transporter.sendMail({
               from: `"Kianda Admissions" <${process.env.EMAIL_USER}>`,
               to: recipient,
@@ -1603,8 +1662,8 @@ app.post('/api/admin/results/bulk', authenticateAdmin, async (req, res) => {
           const parentEmails = [currentApp.parentDetails.fatherEmail, currentApp.parentDetails.motherEmail].filter(Boolean).join(', ');
           if (parentEmails) {
             const emailData = isPassed
-              ? getAssessmentPassEmail(currentApp.candidate.fullName)
-              : getRejectionEmail(currentApp.candidate.fullName, currentApp.academicYear || new Date().getFullYear());
+              ? await buildEmail('assessment_pass', { candidateName: currentApp.candidate.fullName })
+              : await buildEmail('rejection', { candidateName: currentApp.candidate.fullName, academicYear: currentApp.academicYear || new Date().getFullYear() });
 
             if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
               try {
@@ -1646,28 +1705,135 @@ app.post('/api/admin/results/bulk', authenticateAdmin, async (req, res) => {
   }
 });
 
-// PRODUCTION Status Email Sender
-app.post('/api/admin/send-status-email', authenticateAdmin, async (req, res) => {
-  try {
-    const { email, subject, content } = req.body;
+// ── Email Templates admin API ───────────────────────────────────────────────
 
+/** Validates and sanitizes an edited template. Returns an error message or the clean draft. */
+const prepareTemplateDraft = (key: string, body: any): { error: string } | { subject: string; bodyHtml: string } => {
+  const def = getTemplateDefinition(key);
+  if (!def) return { error: 'Unknown email template' };
+  const subject = typeof body?.subject === 'string' ? body.subject.replace(/[\r\n]+/g, ' ').trim() : '';
+  const rawBody = typeof body?.bodyHtml === 'string' ? body.bodyHtml : '';
+  if (key !== 'footer' && !subject) return { error: 'Subject is required' };
+  if (subject.length > 300) return { error: 'Subject is too long (max 300 characters)' };
+  if (rawBody.length > 100_000) return { error: 'Email body is too long' };
+  const bodyHtml = sanitizeHtml(rawBody, EMAIL_HTML_SANITIZE).trim();
+  if (!bodyHtml || !sanitizeHtml(bodyHtml, { allowedTags: [], allowedAttributes: {} }).trim()) {
+    return { error: 'Email body cannot be empty' };
+  }
+  const unknown = findUnknownPlaceholders(`${subject} ${bodyHtml}`, def.variables);
+  if (unknown.length) {
+    const allowed = def.variables.length ? def.variables.map(v => `{{${v}}}`).join(', ') : 'none';
+    return { error: `Unknown placeholder(s): ${unknown.map(u => `{{${u}}}`).join(', ')}. Allowed for this email: ${allowed}` };
+  }
+  return { subject, bodyHtml };
+};
+
+/** Renders a draft with sample data. Footer drafts are previewed inside a sample email. */
+const renderTemplateDraft = async (key: string, draft: { subject: string; bodyHtml: string }) => {
+  let overrides: Map<string, TemplateOverrideRow> | null = null;
+  try { overrides = await loadTemplateOverrides(); } catch { /* defaults */ }
+  if (key === 'footer') {
+    return renderEmail('admission_offer', SAMPLE_VARS, overrides?.get('admission_offer'), draft.bodyHtml);
+  }
+  return renderEmail(key as SendableTemplateKey, SAMPLE_VARS, draft, overrides?.get('footer')?.bodyHtml);
+};
+
+app.get('/api/admin/email-templates', authenticateAdmin, async (req, res) => {
+  try {
+    const overrides = await loadTemplateOverrides();
+    res.json({
+      variableLabels: VARIABLE_LABELS,
+      templates: EMAIL_TEMPLATE_DEFINITIONS.map(def => {
+        const o = overrides.get(def.key);
+        return {
+          key: def.key,
+          name: def.name,
+          description: def.description,
+          variables: def.variables,
+          subject: o ? o.subject : def.defaultSubject,
+          bodyHtml: o ? o.bodyHtml : def.defaultBody,
+          isCustomized: Boolean(o),
+          updatedAt: o?.updatedAt ?? null,
+          updatedBy: o?.updatedBy ?? null,
+        };
+      }),
+    });
+  } catch (error) {
+    console.error('[EMAIL TEMPLATES] list failed', error);
+    res.status(500).json({ error: 'Failed to load email templates' });
+  }
+});
+
+app.put('/api/admin/email-templates/:key', authenticateAdmin, async (req: any, res) => {
+  const draft = prepareTemplateDraft(req.params.key, req.body);
+  if ('error' in draft) return res.status(400).json({ error: draft.error });
+  try {
+    const updatedBy = req.admin?.email || null;
+    await db.insert(schema.emailTemplates)
+      .values({ key: req.params.key, subject: draft.subject, bodyHtml: draft.bodyHtml, updatedBy, updatedAt: new Date() })
+      .onConflictDoUpdate({
+        target: schema.emailTemplates.key,
+        set: { subject: draft.subject, bodyHtml: draft.bodyHtml, updatedBy, updatedAt: new Date() },
+      });
+    templateOverrideCache = null;
+    console.log(`[EMAIL TEMPLATES] ${req.params.key} updated by ${updatedBy}`);
+    res.json({ success: true, subject: draft.subject, bodyHtml: draft.bodyHtml });
+  } catch (error) {
+    console.error('[EMAIL TEMPLATES] save failed', error);
+    res.status(500).json({ error: 'Failed to save email template' });
+  }
+});
+
+app.delete('/api/admin/email-templates/:key', authenticateAdmin, async (req: any, res) => {
+  if (!getTemplateDefinition(req.params.key)) return res.status(404).json({ error: 'Unknown email template' });
+  try {
+    await db.delete(schema.emailTemplates).where(eq(schema.emailTemplates.key, req.params.key));
+    templateOverrideCache = null;
+    console.log(`[EMAIL TEMPLATES] ${req.params.key} reset to default by ${req.admin?.email}`);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('[EMAIL TEMPLATES] reset failed', error);
+    res.status(500).json({ error: 'Failed to reset email template' });
+  }
+});
+
+app.post('/api/admin/email-templates/:key/preview', authenticateAdmin, async (req, res) => {
+  const draft = prepareTemplateDraft(req.params.key, req.body);
+  if ('error' in draft) return res.status(400).json({ error: draft.error });
+  try {
+    const email = await renderTemplateDraft(req.params.key, draft);
+    res.json({ subject: email.subject, html: email.body });
+  } catch (error) {
+    console.error('[EMAIL TEMPLATES] preview failed', error);
+    res.status(500).json({ error: 'Failed to render preview' });
+  }
+});
+
+// Sends the (unsaved) draft with sample data to the signed-in admin only.
+app.post('/api/admin/email-templates/:key/test', authenticateAdmin, async (req: any, res) => {
+  const to = req.admin?.email;
+  if (!to) return res.status(400).json({ error: 'Your admin account has no email address' });
+  const draft = prepareTemplateDraft(req.params.key, req.body);
+  if ('error' in draft) return res.status(400).json({ error: draft.error });
+  try {
+    const email = await renderTemplateDraft(req.params.key, draft);
+    const subject = `[TEST] ${email.subject}`;
     if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
       await transporter.sendMail({
         from: `"Kianda Admissions" <${process.env.EMAIL_USER}>`,
-        to: email,
-        subject: subject,
-        html: content,
-        attachments: [{ filename: 'kianda-school-logo-removebg-preview.png', path: path.resolve(__dirname, '../public/kianda-school-logo-removebg-preview.png'), cid: 'kiandalogo' }]
+        to,
+        subject,
+        html: email.body,
+        attachments: [logoAttachment()],
       });
-      console.log(`[EMAIL SENT] Status email sent to ${email}`);
+      console.log(`[EMAIL SENT] Test of ${req.params.key} sent to ${to}`);
     } else {
-      console.log(`[MOCK EMAIL] To: ${email}\nSubject: ${subject}\nBody:\n${content}`);
+      console.log(`[MOCK EMAIL] To: ${to}\nSubject: ${subject}\nBody:\n${email.body}`);
     }
-
-    res.json({ success: true });
+    res.json({ success: true, sentTo: to });
   } catch (error) {
-    console.error('[EMAIL ERROR]', error);
-    res.status(500).json({ error: 'Failed to dispatch email' });
+    console.error('[EMAIL TEMPLATES] test send failed', error);
+    res.status(500).json({ error: 'Failed to send test email' });
   }
 });
 
@@ -1735,7 +1901,7 @@ app.post('/api/admin/interviews', authenticateAdmin, async (req, res) => {
         const endTimeStr = endTime ? new Date(endTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
 
         const timeStr = endTimeStr ? `${startTimeStr} - ${endTimeStr}` : startTimeStr;
-        const emailContent = getInterviewInviteEmail(appData.candidate.fullName, appData.candidate.grade, appData.academicYear || new Date().getFullYear(), dateStr, timeStr, location);
+        const emailContent = await buildEmail('interview_invite', { candidateName: appData.candidate.fullName, grade: appData.candidate.grade, academicYear: appData.academicYear || new Date().getFullYear(), interviewDate: dateStr, interviewTime: timeStr, venue: location });
 
         if (process.env.EMAIL_USER && process.env.EMAIL_PASS) {
           await transporter.sendMail({
@@ -1795,7 +1961,7 @@ app.post('/api/admin/interviews/outcome', authenticateAdmin, async (req, res) =>
             deadlineStr = new Date(grade.paymentDeadlineDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
           }
 
-          emailContent = getAdmissionOfferEmail(appData.candidate.fullName, appData.candidate.grade, appData.academicYear || new Date().getFullYear(), deadlineStr);
+          emailContent = await buildEmail('admission_offer', { candidateName: appData.candidate.fullName, grade: appData.candidate.grade, academicYear: appData.academicYear || new Date().getFullYear(), deadlineDate: deadlineStr });
           // 2. Decrement vacancies
           await db.update(schema.gradeManagement)
             .set({ vacantSpots: grade.vacantSpots - 1 })
@@ -1822,18 +1988,18 @@ app.post('/api/admin/interviews/outcome', authenticateAdmin, async (req, res) =>
 
         } else {
           // No slots left, set to waitlisted instead
-          emailContent = getWaitlistEmail(appData.candidate.fullName);
+          emailContent = await buildEmail('waitlist', { candidateName: appData.candidate.fullName });
           await db.update(schema.applications)
             .set({ status: 'waitlisted' })
             .where(eq(schema.applications.id, applicationId));
         }
       } else if (outcome === 'waitlisted') {
-        emailContent = getWaitlistEmail(appData.candidate.fullName);
+        emailContent = await buildEmail('waitlist', { candidateName: appData.candidate.fullName });
         await db.update(schema.applications)
           .set({ status: 'waitlisted' })
           .where(eq(schema.applications.id, applicationId));
       } else {
-        emailContent = getInterviewRejectionEmail(appData.candidate.fullName, appData.academicYear || new Date().getFullYear());
+        emailContent = await buildEmail('interview_rejection', { candidateName: appData.candidate.fullName, academicYear: appData.academicYear || new Date().getFullYear() });
       }
 
       if (emailContent) {

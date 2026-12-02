@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { LayoutDashboard, Users, GraduationCap, Calendar, LogOut, ListChecks, FileText, CreditCard, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { LayoutDashboard, Users, GraduationCap, Calendar, LogOut, ListChecks, FileText, CreditCard, Mail, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import DashboardView from './admin/views/DashboardView';
 import ApplicationsView from './admin/views/ApplicationsView';
 import GradesView from './admin/views/GradesView';
@@ -8,6 +8,7 @@ import InterviewsView from './admin/views/InterviewsView';
 import AssessmentBookView from './admin/views/AssessmentBookView';
 import ProcessDocumentsView from './admin/views/ProcessDocumentsView';
 import PaymentsView from './admin/views/PaymentsView';
+import EmailTemplatesView from './admin/views/EmailTemplatesView';
 import { AdminProvider, useAdminContext, AdminTab } from '../context/AdminContext';
 import { adminLogout } from '../utils/auth';
 import { useCycles } from '../hooks/useAdminData';
@@ -22,6 +23,7 @@ const NAV_ITEMS: { id: AdminTab; label: string; icon: React.ElementType }[] = [
   { id: 'interviews',   label: 'Interviews',         icon: Calendar },
   { id: 'payments',     label: 'Payments',           icon: CreditCard },
   { id: 'documents',    label: 'Process Documents',  icon: FileText },
+  { id: 'emails',       label: 'Email Templates',    icon: Mail },
 ];
 
 // ── Inner layout (must be inside AdminProvider) ───────────────────────────────
@@ -157,6 +159,7 @@ function AdminLayout({ onLogout, onViewPortal }: { onLogout: () => void; onViewP
           <div style={{ display: activeTab === 'interviews'   ? 'block' : 'none' }}><InterviewsView /></div>
           <div style={{ display: activeTab === 'documents'    ? 'block' : 'none' }}><ProcessDocumentsView /></div>
           <div style={{ display: activeTab === 'payments'     ? 'block' : 'none' }}><PaymentsView /></div>
+          <div style={{ display: activeTab === 'emails'       ? 'block' : 'none' }}><EmailTemplatesView /></div>
         </div>
       </div>
     </div>

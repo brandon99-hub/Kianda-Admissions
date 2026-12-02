@@ -58,3 +58,36 @@
     @apply bg-surface/80 backdrop-blur-xl;
   }
 }
+
+/* ── Email template rich-text editor (mirrors the email layout styles) ── */
+.email-editor-content {
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #333;
+}
+.email-editor-content p { margin: 0 0 1em 0; }
+.email-editor-content h3 { color: #18216d; font-size: 1.15em; font-weight: 700; margin: 1em 0 0.5em; }
+.email-editor-content a { color: #0b5394; text-decoration: underline; }
+.email-editor-content ul { list-style: disc; padding-left: 22px; margin: 0 0 1em 0; }
+.email-editor-content ol { list-style: decimal; padding-left: 22px; margin: 0 0 1em 0; }
+.email-editor-content li { margin-bottom: 6px; }
+.email-editor-content li p { margin: 0; }
+.email-editor-content hr { border: none; border-top: 1px solid #ddd; margin: 1.25em 0; }
+.email-editor-content .info-card {
+  background: #f0f4f8;
+  padding: 16px 20px;
+  border-radius: 8px;
+  margin: 16px 0;
+  border-left: 4px solid #ffc425;
+}
+.email-editor-content .info-card strong { color: #18216d; }
+.email-editor-content .info-card p:last-child,
+.email-editor-content .info-card ul:last-child { margin-bottom: 0; }
+.email-editor-content .email-placeholder {
+  background: rgba(255, 196, 37, 0.25);
+  color: #18216d;
+  border-radius: 4px;
+  padding: 0 2px;
+  font-weight: 600;
+}

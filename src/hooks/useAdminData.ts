@@ -341,3 +341,84 @@ export const useResyncErp = () => {
     }
   });
 };
+
+// ── Email Templates ──────────────────────────────────────────────────────────
+
+export interface EmailTemplate {
+  key: string;
+  name: string;
+  description: string;
+  variables: string[];
+  subject: string;
+  bodyHtml: string;
+  isCustomized: boolean;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+export interface EmailTemplatesResponse {
+  templates: EmailTemplate[];
+  variableLabels: Record<string, string>;
+}
+
+export interface EmailTemplateDraft {
+  key: string;
+  subject: string;
+  bodyHtml: string;
+}
+
+const emailTemplateRequest = async (url: string, method: string, body?: unknown) => {
+  const res = await authFetch(url, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error || 'Request failed');
+  return data;
+};
+
+export const useEmailTemplates = () => useQuery<EmailTemplatesResponse>({
+  queryKey: ['emailTemplates'],
+  queryFn: () => emailTemplateRequest('/api/admin/email-templates', 'GET'),
+  staleTime: 30000,
+});
+
+export const useSaveEmailTemplate = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ key, subject, bodyHtml }: EmailTemplateDraft) =>
+      emailTemplateRequest(`/api/admin/email-templates/${encodeURIComponent(key)}`, 'PUT', { subject, bodyHtml }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['emailTemplates'] });
+      toast.success('Email template saved');
+    },
+    onError: (err: Error) => toast.error(err.message || 'Failed to save template'),
+  });
+};
+
+export const useResetEmailTemplate = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (key: string) =>
+      emailTemplateRequest(`/api/admin/email-templates/${encodeURIComponent(key)}`, 'DELETE'),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['emailTemplates'] });
+      toast.success('Template reset to default');
+    },
+    onError: (err: Error) => toast.error(err.message || 'Failed to reset template'),
+  });
+};
+
+export const usePreviewEmailTemplate = () => useMutation<{ subject: string; html: string }, Error, EmailTemplateDraft>({
+  mutationFn: ({ key, subject, bodyHtml }) =>
+    emailTemplateRequest(`/api/admin/email-templates/${encodeURIComponent(key)}/preview`, 'POST', { subject, bodyHtml }),
+  onError: (err) => toast.error(err.message || 'Failed to render preview'),
+});
+
+export const useSendTestEmail = () => useMutation<{ sentTo: string }, Error, EmailTemplateDraft>({
+  mutationFn: ({ key, subject, bodyHtml }) =>
+    emailTemplateRequest(`/api/admin/email-templates/${encodeURIComponent(key)}/test`, 'POST', { subject, bodyHtml }),
+  onSuccess: (data) => toast.success(`Test email sent to ${data.sentTo}`),
+  onError: (err) => toast.error(err.message || 'Failed to send test email'),
+});

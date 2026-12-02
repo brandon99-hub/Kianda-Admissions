@@ -2,7 +2,7 @@ import React, { createContext, useContext, useReducer, useEffect } from 'react';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-export type AdminTab = 'dashboard' | 'applications' | 'grades' | 'interviews' | 'assessments' | 'documents' | 'payments';
+export type AdminTab = 'dashboard' | 'applications' | 'grades' | 'interviews' | 'assessments' | 'documents' | 'payments' | 'emails';
 
 interface ApplicationsTabState {
   search: string;

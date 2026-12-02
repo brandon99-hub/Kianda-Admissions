@@ -191,7 +191,18 @@ export const processDocuments = pgTable('process_documents', {
   uploadedAt: timestamp('uploaded_at').defaultNow(),
 });
 
-export const applicationsRelations = relations(applications, ({ one, many }) => ({
+// Admin overrides for system emails. A missing row means the built-in default
+// in src/utils/emailTemplates.ts is used. Key 'footer' holds the signature block.
+export const emailTemplates = pgTable('email_templates', {
+  id: serial('id').primaryKey(),
+  key: varchar('key', { length: 64 }).notNull().unique(),
+  subject: text('subject').notNull().default(''),
+  bodyHtml: text('body_html').notNull(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+  updatedBy: varchar('updated_by', { length: 255 }),
+});
+
+export const applicationsRelations =relations(applications, ({ one, many }) => ({
   candidate: one(candidates, {
     fields: [applications.id],
     references: [candidates.applicationId],
