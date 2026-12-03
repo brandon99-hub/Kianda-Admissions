@@ -450,8 +450,10 @@ app.post('/api/applications', async (req, res) => {
 
       await tx.insert(schema.parentDetails).values({ applicationId: newAppId, ...parent });
 
-      const { siblings, ...additionalData } = additional;
-      if (siblings && siblings.length > 0) {
+      const { siblings: rawSiblings, hasSiblings: _hasSiblings, ...additionalData } = additional;
+      // Ignore completely empty rows (e.g. parent chose "Yes" then changed their mind)
+      const siblings = Array.isArray(rawSiblings) ? rawSiblings.filter((s: any) => s && (s.name || '').trim()) : [];
+      if (siblings.length > 0) {
         await tx.insert(schema.siblings).values(siblings.map((s: any) => ({ applicationId: newAppId, ...s })));
       }
       await tx.insert(schema.additionalInfo).values({ applicationId: newAppId, ...additionalData });
@@ -2263,7 +2265,7 @@ app.put('/api/applicants/applications/:id', authenticateApplicant, async (req, r
       }
 
       if (additional) {
-        const { siblings, ...additionalData } = additional;
+        const { siblings, hasSiblings: _hasSiblings, ...additionalData } = additional;
         await tx.update(schema.additionalInfo).set(additionalData).where(eq(schema.additionalInfo.applicationId, appId));
         if (siblings && Array.isArray(siblings)) {
           await tx.delete(schema.siblings).where(eq(schema.siblings.applicationId, appId));

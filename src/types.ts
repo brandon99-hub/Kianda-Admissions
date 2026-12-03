@@ -58,6 +58,8 @@ export interface Sibling {
 
 export interface AdditionalInfo {
   siblings: Sibling[];
+  /** UI-only answer to "does the applicant have siblings?"; null/undefined = not answered yet. Never stored. */
+  hasSiblings?: boolean | null;
   motivation: string;
   source: string;
   sourceOther?: string;

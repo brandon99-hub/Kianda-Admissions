@@ -26,6 +26,20 @@ export default function AdditionalInfoForm({ data, updateData, onNext, onBack, o
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // Answer to "has siblings?": explicit choice, or inferred when editing existing data that already lists siblings
+  const hasSiblingsAnswer: boolean | null = data.hasSiblings ?? (data.siblings.length > 0 ? true : null);
+
+  const chooseSiblings = (answer: boolean) => {
+    if (answer) {
+      updateData({
+        hasSiblings: true,
+        siblings: data.siblings.length > 0 ? data.siblings : [{ name: '', grade: '', relationship: '' }],
+      });
+    } else {
+      updateData({ hasSiblings: false, siblings: [] });
+    }
+  };
+
   const addSibling = () => {
     updateData({ siblings: [...data.siblings, { name: '', grade: '', relationship: '' }] });
   };
@@ -71,7 +85,19 @@ export default function AdditionalInfoForm({ data, updateData, onNext, onBack, o
         </div>
 
         <form className="space-y-12" onSubmit={(e) => { 
-          e.preventDefault(); 
+          e.preventDefault();
+          if (hasSiblingsAnswer === null) {
+            return toast.error('Please tell us whether the candidate has siblings connected to Kianda School (Yes or No).');
+          }
+          // Drop untouched empty rows (e.g. "Yes" chosen, then nothing filled in)
+          const isBlank = (s: Sibling) => !s.name.trim() && !s.grade && !s.relationship && !s.schoolType;
+          if (hasSiblingsAnswer && data.siblings.some(isBlank)) {
+            const kept = data.siblings.filter(s => !isBlank(s));
+            if (kept.length === 0) {
+              return toast.error('Please enter the sibling\'s details, or choose "No".');
+            }
+            updateData({ siblings: kept });
+          }
           for (let i = 0; i < data.siblings.length; i++) {
             const sib = data.siblings[i];
             if (sib.schoolType === 'Kianda School' && !sib.kiandaOrder) {
@@ -88,22 +114,26 @@ export default function AdditionalInfoForm({ data, updateData, onNext, onBack, o
         }}>
           {/* Siblings */}
           <div className="space-y-6">
-            <div className="flex justify-between items-center border-b border-outline-variant/10 pb-2">
-              <h4 className="text-[10px] md:text-xs font-bold uppercase tracking-widest leading-relaxed text-secondary pr-4 max-w-3xl">Do you have any siblings connected to Kianda School?</h4>
-              <button 
-                type="button" 
-                onClick={addSibling}
-                className="text-[10px] font-bold uppercase tracking-widest text-primary flex items-center gap-1 hover:text-secondary transition-colors"
-              >
-                <Plus size={14} /> Add Entry
-              </button>
+            <div className="border-b border-outline-variant/10 pb-3 space-y-3">
+              <h4 className="text-[10px] md:text-xs font-bold uppercase tracking-widest leading-relaxed text-secondary pr-4 max-w-3xl">Does the candidate have any siblings connected to Kianda School? <span className="text-red-500">*</span></h4>
+              <div className="inline-flex bg-surface-container-low p-1.5 rounded-full border border-outline-variant/5" role="radiogroup" aria-label="Siblings connected to Kianda School">
+                {([true, false] as const).map(val => (
+                  <button
+                    key={String(val)}
+                    type="button"
+                    role="radio"
+                    aria-checked={hasSiblingsAnswer === val}
+                    onClick={() => chooseSiblings(val)}
+                    className={`px-8 py-2 rounded-full text-[10px] font-black uppercase tracking-[0.2em] transition-all duration-300 cursor-pointer ${hasSiblingsAnswer === val ? 'bg-secondary text-primary shadow-lg shadow-secondary/10' : 'text-on-surface-variant/40 hover:text-on-surface-variant'}`}
+                  >
+                    {val ? 'Yes' : 'No'}
+                  </button>
+                ))}
+              </div>
             </div>
-            
+
             <div className="space-y-4">
-              {data.siblings.length === 0 && (
-                <p className="text-xs text-on-surface-variant italic opacity-60">No siblings listed.</p>
-              )}
-              {data.siblings.map((sibling, index) => (
+              {hasSiblingsAnswer === true && data.siblings.map((sibling, index) => (
                 <div key={index} className="space-y-4 p-6 bg-white rounded-3xl border-2 border-outline-variant/40 shadow-sm relative group">
                    <div className="flex justify-between items-center mb-2">
                      <h5 className="text-[11px] font-bold uppercase tracking-widest text-primary/60">
@@ -343,6 +373,15 @@ export default function AdditionalInfoForm({ data, updateData, onNext, onBack, o
                    </div>
                 </div>
               ))}
+              {hasSiblingsAnswer === true && (
+                <button
+                  type="button"
+                  onClick={addSibling}
+                  className="text-[10px] font-bold uppercase tracking-widest text-primary flex items-center gap-1 hover:text-secondary transition-colors cursor-pointer"
+                >
+                  <Plus size={14} /> Add another sibling
+                </button>
+              )}
             </div>
           </div>
 
