@@ -252,7 +252,7 @@ export async function buildApplicationPDF(app: any): Promise<jsPDF> {
 
   // ── PART II: PARENTAL & GUARDIANSHIP DETAILS ────────────────────────────
   y = checkPage(doc, y, 80);
-  y = drawSectionHeader(doc, 'PART II: PARENT & GUARDIAN DETAILS', y);
+  y = drawSectionHeader(doc, 'Section II: Parent & Guardian Details', y);
 
   const sB_startY = y;
   let mY = sB_startY;
@@ -360,12 +360,11 @@ export async function buildApplicationPDF(app: any): Promise<jsPDF> {
 
   // ── Section III: Background & Health Disclosures ────────────────────────
   y = checkPage(doc, y, 30);
-  y = drawSectionHeader(doc, 'Section III: Background & Health Disclosures', y);
+  y = drawSectionHeader(doc, 'Section III: Siblings Information', y);
 
-  // 1. Siblings Information
+  // Siblings table
   y = checkPage(doc, y, 15);
-  drawText(doc, 'SIBLINGS INFORMATION:', MARGIN, y, { size: 8, bold: true, color: MUTED });
-  y += 6;
+  y += 2;
   
   if (siblings.length > 0) {
     // Draw table header
@@ -413,7 +412,11 @@ export async function buildApplicationPDF(app: any): Promise<jsPDF> {
   }
   y += 12;
 
-  // 2. Motivation - Quote Block Style
+  // ── Section IV: Additional Information (motivation & source) ────────────
+  y = checkPage(doc, y, 30);
+  y = drawSectionHeader(doc, 'Section IV: Additional Information', y);
+
+  // Motivation - Quote Block Style
   y = checkPage(doc, y, 30);
   const mtvText = additional.motivation || 'Not provided.';
   
