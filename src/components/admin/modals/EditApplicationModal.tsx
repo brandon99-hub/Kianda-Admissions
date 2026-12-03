@@ -462,6 +462,7 @@ export default function EditApplicationModal({ app, onClose, onUpdate }: EditApp
                   {app.siblings.map((sib: any, idx: number) => (
                     <div key={idx} className="bg-surface-container-lowest p-4 rounded-xl border-2 border-outline-variant/40 shadow-sm flex flex-wrap gap-x-6 gap-y-2 items-center">
                       <div><span className="text-[10px] text-primary/40 uppercase font-bold">Name:</span> <span className="text-xs font-bold text-primary">{sib.name}</span></div>
+                      {sib.dob && <div><span className="text-[10px] text-primary/40 uppercase font-bold">DOB:</span> <span className="text-xs font-bold text-primary">{new Date(sib.dob).toLocaleDateString('en-GB')}</span></div>}
                       <div><span className="text-[10px] text-primary/40 uppercase font-bold">Grade:</span> <span className="text-xs font-bold text-primary">{sib.grade}</span></div>
                       <div><span className="text-[10px] text-primary/40 uppercase font-bold">Rel:</span> <span className="text-xs font-bold text-primary">{sib.relationship}</span></div>
                       <div><span className="text-[10px] text-primary/40 uppercase font-bold">School:</span> <span className="text-xs font-bold text-primary">{sib.schoolType === 'Kianda School' ? 'Kianda' : sib.schoolName}</span></div>

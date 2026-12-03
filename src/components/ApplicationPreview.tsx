@@ -195,6 +195,11 @@ export default function ApplicationPreview({ data, onClose, onEdit }: Props) {
                       <div className="text-[10px] font-semibold text-primary/60 mt-1">
                         {sibling.relationship} • {sibling.grade}
                       </div>
+                      {sibling.dob && (
+                        <div className="text-[10px] font-semibold text-primary/60 mt-1">
+                          Born {new Date(sibling.dob).toLocaleDateString('en-GB')}
+                        </div>
+                      )}
                       {sibling.schoolType && (
                         <div className="text-[9px] font-bold uppercase tracking-widest text-secondary mt-2">
                            {sibling.schoolType === 'Kianda School' ? `Kianda School (${sibling.kiandaOrder})` : sibling.schoolName}

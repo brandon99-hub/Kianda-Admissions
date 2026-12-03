@@ -271,6 +271,7 @@ export default function ApplicationDetailsView({ app, onBack, onUpdate, showResu
                                 <span className="text-xs font-bold text-primary">{s.name}</span>
                                 <span className="text-[10px] font-bold text-secondary bg-white px-1.5 py-0.5 rounded shadow-sm">{s.grade}</span>
                               </div>
+                              {s.dob && <div className="text-[9px] font-black uppercase tracking-widest text-primary/50 mb-1.5">DOB: <span className="text-primary">{new Date(s.dob).toLocaleDateString('en-GB')}</span></div>}
                               <div className="flex justify-between items-center">
                                 <div className="text-[9px] font-black uppercase tracking-widest text-primary/50">Relationship: <span className="text-primary">{s.relationship || 'Unspecified'}</span></div>
                                 {s.kiandaOrder && <div className="text-[9px] font-black uppercase tracking-widest text-primary/50">Order: <span className="text-primary">{s.kiandaOrder}</span></div>}

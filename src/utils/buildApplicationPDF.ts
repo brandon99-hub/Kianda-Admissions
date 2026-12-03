@@ -373,10 +373,11 @@ export async function buildApplicationPDF(app: any): Promise<jsPDF> {
     doc.roundedRect(MARGIN, y, PAGE_W - MARGIN * 2, 7, 1, 1, 'F');
     const cols = [
       { label: 'Name', x: MARGIN + 4 },
-      { label: 'Grade', x: MARGIN + 55 },
-      { label: 'Relationship', x: MARGIN + 85 },
-      { label: 'School', x: MARGIN + 115 },
-      { label: 'Kianda Order', x: MARGIN + 155 }
+      { label: 'Date of Birth', x: MARGIN + 42 },
+      { label: 'Grade', x: MARGIN + 66 },
+      { label: 'Relationship', x: MARGIN + 88 },
+      { label: 'School', x: MARGIN + 114 },
+      { label: 'Kianda Order', x: MARGIN + 153 }
     ];
     cols.forEach(col => {
       drawText(doc, col.label.toUpperCase(), col.x, y + 4.5, { size: 6.5, bold: true, color: [255, 255, 255] });
@@ -392,11 +393,12 @@ export async function buildApplicationPDF(app: any): Promise<jsPDF> {
       }
       
       const rowCols = [
-        { value: sib.name || 'N/A', x: MARGIN + 4, max: 48 },
-        { value: sib.grade || 'N/A', x: MARGIN + 55, max: 28 },
-        { value: sib.relationship || 'N/A', x: MARGIN + 85, max: 28 },
-        { value: sib.schoolType === 'Kianda School' ? 'Kianda School' : (sib.schoolName || 'N/A'), x: MARGIN + 115, max: 38 },
-        { value: sib.kiandaOrder || '-', x: MARGIN + 155, max: 20 }
+        { value: sib.name || 'N/A', x: MARGIN + 4, max: 36 },
+        { value: sib.dob ? new Date(sib.dob).toLocaleDateString('en-GB') : '-', x: MARGIN + 42, max: 22 },
+        { value: sib.grade || 'N/A', x: MARGIN + 66, max: 20 },
+        { value: sib.relationship || 'N/A', x: MARGIN + 88, max: 24 },
+        { value: sib.schoolType === 'Kianda School' ? 'Kianda School' : (sib.schoolName || 'N/A'), x: MARGIN + 114, max: 36 },
+        { value: sib.kiandaOrder || '-', x: MARGIN + 153, max: 22 }
       ];
       rowCols.forEach(col => {
         drawText(doc, col.value, col.x, y + 4.5, { size: 7.5, color: PRIMARY, maxWidth: col.max });

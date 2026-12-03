@@ -61,7 +61,7 @@ function mapAppToState(app: any): Partial<ApplicationState> {
       residency: p.residency || '', fatherResidency: p.fatherResidency || '', motherResidency: p.motherResidency || '',
     },
     additional: {
-      siblings: (app.siblings || []).map((s: any) => ({ name: s.name, grade: s.grade, relationship: s.relationship, schoolType: s.schoolType, schoolName: s.schoolName, kiandaOrder: s.kiandaOrder })),
+      siblings: (app.siblings || []).map((s: any) => ({ name: s.name, dob: s.dob || '', grade: s.grade, relationship: s.relationship, schoolType: s.schoolType, schoolName: s.schoolName, kiandaOrder: s.kiandaOrder })),
       motivation: a.motivation || '',
       source: a.source || '',
       sourceOther: a.sourceOther || '',

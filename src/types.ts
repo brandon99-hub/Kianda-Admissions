@@ -49,6 +49,8 @@ export interface ParentDetails {
 
 export interface Sibling {
   name: string;
+  dob?: string; // YYYY-MM-DD
+
   grade: string;
   relationship: string;
   schoolType?: string; // 'Kianda School', 'Other', or ''

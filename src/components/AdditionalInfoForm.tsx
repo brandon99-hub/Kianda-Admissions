@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Plus, Trash2, Users, ChevronDown, Calendar, Mess
 import { motion, AnimatePresence } from 'motion/react';
 import toast from 'react-hot-toast';
 import { useState, useRef, useEffect } from 'react';
+import DatePicker from './DatePicker';
 
 interface Props {
   data: AdditionalInfo;
@@ -26,8 +27,18 @@ export default function AdditionalInfoForm({ data, updateData, onNext, onBack, o
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Answer to "has siblings?": explicit choice, or inferred when editing existing data that already lists siblings
-  const hasSiblingsAnswer: boolean | null = data.hasSiblings ?? (data.siblings.length > 0 ? true : null);
+  // Answer to "has siblings?": defaults to Yes so the first sibling row is open straight away
+  const hasSiblingsAnswer: boolean = data.hasSiblings ?? true;
+
+  useEffect(() => {
+    if (data.hasSiblings == null) {
+      updateData({
+        hasSiblings: true,
+        siblings: data.siblings.length > 0 ? data.siblings : [{ name: '', grade: '', relationship: '' }],
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const chooseSiblings = (answer: boolean) => {
     if (answer) {
@@ -86,20 +97,20 @@ export default function AdditionalInfoForm({ data, updateData, onNext, onBack, o
 
         <form className="space-y-12" onSubmit={(e) => { 
           e.preventDefault();
-          if (hasSiblingsAnswer === null) {
-            return toast.error('Please tell us whether the candidate has siblings connected to Kianda School (Yes or No).');
-          }
           // Drop untouched empty rows (e.g. "Yes" chosen, then nothing filled in)
-          const isBlank = (s: Sibling) => !s.name.trim() && !s.grade && !s.relationship && !s.schoolType;
-          if (hasSiblingsAnswer && data.siblings.some(isBlank)) {
-            const kept = data.siblings.filter(s => !isBlank(s));
-            if (kept.length === 0) {
+          const isBlank = (s: Sibling) => !s.name.trim() && !s.dob && !s.grade && !s.relationship && !s.schoolType;
+          const filledSiblings = hasSiblingsAnswer ? data.siblings.filter(s => !isBlank(s)) : [];
+          if (hasSiblingsAnswer) {
+            if (filledSiblings.length === 0) {
               return toast.error('Please enter the sibling\'s details, or choose "No".');
             }
-            updateData({ siblings: kept });
+            if (filledSiblings.length !== data.siblings.length) updateData({ siblings: filledSiblings });
           }
-          for (let i = 0; i < data.siblings.length; i++) {
-            const sib = data.siblings[i];
+          for (let i = 0; i < filledSiblings.length; i++) {
+            const sib = filledSiblings[i];
+            if (!sib.dob) {
+              return toast.error(`Please select the Date of Birth for Sibling ${i + 1}.`);
+            }
             if (sib.schoolType === 'Kianda School' && !sib.kiandaOrder) {
               return toast.error(`Please select the Order in Kianda for Sibling ${i + 1}.`);
             }
@@ -114,9 +125,9 @@ export default function AdditionalInfoForm({ data, updateData, onNext, onBack, o
         }}>
           {/* Siblings */}
           <div className="space-y-6">
-            <div className="border-b border-outline-variant/10 pb-3 space-y-3">
-              <h4 className="text-[10px] md:text-xs font-bold uppercase tracking-widest leading-relaxed text-secondary pr-4 max-w-3xl">Does the candidate have any siblings connected to Kianda School? <span className="text-red-500">*</span></h4>
-              <div className="inline-flex bg-surface-container-low p-1.5 rounded-full border border-outline-variant/5" role="radiogroup" aria-label="Siblings connected to Kianda School">
+            <div className="border-b border-outline-variant/10 pb-3 flex flex-wrap items-center gap-x-6 gap-y-3">
+              <h4 className="text-[10px] md:text-xs font-bold uppercase tracking-widest leading-relaxed text-secondary">Does the candidate have any siblings?</h4>
+              <div className="inline-flex bg-surface-container-low p-1.5 rounded-full border border-outline-variant/5" role="radiogroup" aria-label="Does the candidate have any siblings?">
                 {([true, false] as const).map(val => (
                   <button
                     key={String(val)}
@@ -157,7 +168,15 @@ export default function AdditionalInfoForm({ data, updateData, onNext, onBack, o
                          className="w-full bg-white border-2 border-outline-variant/40 rounded-xl p-3.5 text-xs font-bold focus:ring-2 focus:ring-secondary focus:border-secondary transition-all placeholder:text-primary/30 text-primary shadow-sm" 
                        />
                      </div>
-                     
+
+                     <DatePicker
+                       label={<>Date of Birth <span className="text-red-500">*</span></>}
+                       value={sibling.dob || ''}
+                       onChange={(val) => updateSibling(index, 'dob', val)}
+                       placeholder="Select Date of Birth"
+                       maxDate={new Date()}
+                     />
+
                      <div className="space-y-1.5 relative">
                         <label className="block text-[10px] font-extrabold uppercase tracking-widest text-primary">
                           Relationship <span className="text-red-500">*</span>
@@ -209,9 +228,7 @@ export default function AdditionalInfoForm({ data, updateData, onNext, onBack, o
                           )}
                         </AnimatePresence>
                      </div>
-                   </div>
-
-                   <div className={`grid grid-cols-1 ${sibling.schoolType === 'Other' || sibling.schoolType === 'Kianda School' ? 'md:grid-cols-3' : 'md:grid-cols-2'} gap-4 items-start`}>
+                     
                      <div className="space-y-1.5 relative">
                         <label className="block text-[10px] font-extrabold uppercase tracking-widest text-primary">
                           Class / Grade <span className="text-red-500">*</span>
@@ -258,7 +275,9 @@ export default function AdditionalInfoForm({ data, updateData, onNext, onBack, o
                           )}
                         </AnimatePresence>
                      </div>
-                     
+                   </div>
+
+                   <div className={`grid grid-cols-1 md:grid-cols-2 gap-4 items-start`}>
                      <div className="space-y-1.5 relative">
                         <label className="block text-[10px] font-extrabold uppercase tracking-widest text-primary">
                           School <span className="text-red-500">*</span>

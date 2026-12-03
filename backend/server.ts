@@ -40,6 +40,7 @@ dotenv.config();
 db.execute(sql`
   ALTER TABLE applications ADD COLUMN IF NOT EXISTS assessment_email_sent BOOLEAN DEFAULT FALSE;
   ALTER TABLE applications ADD COLUMN IF NOT EXISTS assessment_email_sent_at TIMESTAMP;
+  ALTER TABLE siblings ADD COLUMN IF NOT EXISTS dob VARCHAR(20);
 `).then(() => {
   console.log('[DB] Assessment email tracking columns verified.');
 }).catch(err => {

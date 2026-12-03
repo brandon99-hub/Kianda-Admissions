@@ -105,6 +105,7 @@ export const siblings = pgTable('siblings', {
   id: serial('id').primaryKey(),
   applicationId: integer('application_id').references(() => applications.id),
   name: varchar('name', { length: 255 }),
+  dob: varchar('dob', { length: 20 }),
   grade: varchar('grade', { length: 50 }),
   relationship: varchar('relationship', { length: 100 }),
   schoolType: varchar('school_type', { length: 50 }), // 'Kianda School', 'Other'
