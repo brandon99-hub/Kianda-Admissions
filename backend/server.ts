@@ -920,24 +920,52 @@ app.get('/api/admin/process-documents', authenticateAdmin, async (req, res) => {
   }
 });
 
-app.post('/api/admin/process-documents', authenticateAdmin, async (req, res) => {
+// A process document must point at a file we stored ourselves via POST /api/upload
+// (which returns /api/uploads/<folder>/<file>). Anything else — absolute URLs,
+// protocol-relative links, javascript:, path traversal — is refused so an admin's
+// browser can never be pointed at an outside server.
+const PROCESS_DOC_URL_RE = /^\/api\/uploads\/[A-Za-z0-9_ ]+\/[^/\\\r\n]+$/;
+const isOwnUploadUrl = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  value.length <= 500 &&
+  PROCESS_DOC_URL_RE.test(value) &&
+  !value.includes('..') &&
+  allowedExtensions.includes(path.extname(value).toLowerCase());
+
+app.post('/api/admin/process-documents', authenticateAdmin, async (req: any, res) => {
   try {
-    const { gradeName, title, fileUrl } = req.body;
+    const { gradeName, title, fileUrl } = req.body ?? {};
+    const cleanTitle = typeof title === 'string' ? title.trim() : '';
+    const cleanGrade = typeof gradeName === 'string' ? gradeName.trim() : '';
+
+    if (!cleanTitle || cleanTitle.length > 255) {
+      return res.status(400).json({ error: 'A title (up to 255 characters) is required' });
+    }
+    if (cleanGrade.length > 50) {
+      return res.status(400).json({ error: 'Grade name is too long' });
+    }
+    if (!isOwnUploadUrl(fileUrl)) {
+      console.warn(`[SECURITY] Rejected process document link from ${req.admin?.email}: ${JSON.stringify(String(fileUrl).slice(0, 200))}`);
+      return res.status(400).json({ error: 'Invalid file link. Upload the file through the form instead.' });
+    }
+
     await db.insert(schema.processDocuments).values({
-      gradeName: gradeName || null,
-      title,
+      gradeName: cleanGrade || null,
+      title: cleanTitle,
       fileUrl
     });
+    console.log(`[PROCESS DOCS] "${cleanTitle}" (${fileUrl}) added by ${req.admin?.email}`);
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to upload process document' });
   }
 });
 
-app.delete('/api/admin/process-documents/:id', authenticateAdmin, async (req, res) => {
+app.delete('/api/admin/process-documents/:id', authenticateAdmin, async (req: any, res) => {
   try {
     const { id } = req.params;
     await db.delete(schema.processDocuments).where(eq(schema.processDocuments.id, parseInt(id)));
+    console.log(`[PROCESS DOCS] document ${id} deleted by ${req.admin?.email}`);
     res.json({ success: true });
   } catch (error) {
     res.status(500).json({ error: 'Failed to delete document' });

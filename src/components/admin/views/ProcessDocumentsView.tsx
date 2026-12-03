@@ -61,34 +61,60 @@ export default function ProcessDocumentsView() {
 
   const handleSecureView = async (url: string) => {
     if (!url) return;
+
+    // Only ever load files from this site. A stored link to another server is
+    // never fetched, so it can't contact an outside host or run in our origin.
+    let fetchUrl = url.startsWith('/uploads/') ? `/api${url}` : url;
+    let parsed: URL;
+    try {
+      parsed = new URL(fetchUrl, window.location.origin);
+    } catch {
+      toast.error('Invalid document link');
+      return;
+    }
+    if (parsed.origin !== window.location.origin || !parsed.pathname.startsWith('/api/uploads/')) {
+      toast.error('Invalid document link');
+      return;
+    }
+    fetchUrl = parsed.pathname;
+
     const toastId = toast.loading('Opening document...');
     try {
-      let fetchUrl = url;
-      if (fetchUrl.startsWith('/uploads/')) {
-        fetchUrl = `/api${fetchUrl}`;
-      }
       const res = await fetch(fetchUrl, {
         credentials: 'include'
       });
       if (!res.ok) throw new Error('Failed to load document');
-      
-      // Ensure the blob is treated as PDF (most process docs are PDFs)
-      // so the browser opens its PDF viewer instead of just downloading
-      let blob = await res.blob();
-      if (url.toLowerCase().endsWith('.pdf')) {
-        blob = new Blob([blob], { type: 'application/pdf' });
-      }
+
+      // The type comes from our own file extension, never from the response,
+      // so nothing can be opened as a web page in this site's origin.
+      const ext = parsed.pathname.split('.').pop()?.toLowerCase() || '';
+      const INLINE_TYPES: Record<string, string> = {
+        pdf: 'application/pdf',
+        png: 'image/png',
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        webp: 'image/webp',
+      };
+      const inlineType = INLINE_TYPES[ext];
+      const raw = await res.blob();
+      const blob = new Blob([raw], { type: inlineType || 'application/octet-stream' });
 
       const objectUrl = URL.createObjectURL(blob);
-      
+
       const a = document.createElement('a');
       a.href = objectUrl;
-      a.target = '_blank';
+      if (inlineType) {
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+      } else {
+        // Word documents etc.: download instead of opening a page
+        a.download = decodeURIComponent(parsed.pathname.split('/').pop() || 'document');
+      }
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      
-      toast.success('Document opened', { id: toastId });
+
+      toast.success(inlineType ? 'Document opened' : 'Document downloaded', { id: toastId });
       
       // Give the new tab time to load the Blob before revoking
       setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
